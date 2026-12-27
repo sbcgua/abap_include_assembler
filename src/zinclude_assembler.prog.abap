@@ -454,7 +454,7 @@ selection-screen begin of block b2 with frame title txt_b2.
 
 selection-screen begin of line.
 selection-screen comment (24) txt_disp  for field p_disp.
-parameters p_disp   type char1 radiobutton group r1 default 'X'.
+parameters p_disp type char1 radiobutton group r1 user-command target default 'X'.
 selection-screen end of line.
 
 selection-screen begin of line.
@@ -474,7 +474,7 @@ selection-screen end of line.
 
 selection-screen begin of line.
 selection-screen comment (24) txt_path  for field p_path  modif id pth.
-parameters p_path type char255                            modif id pth.
+parameters p_path type char255 lower case                 modif id pth.
 selection-screen end of line.
 
 selection-screen end of block b2.
@@ -496,20 +496,6 @@ selection-screen end of line.
 
 selection-screen end of block b3.
 
-*at selection-screen output.
-*  loop at screen.
-*    if screen-group1 = 'COP'.
-*      if p_copy = 'X'.
-*        screen-active = 1.
-*      else.
-*        screen-active = 0.
-*      endif.
-*    endif.
-*    modify screen.
-*  endloop.
-
-*at selection-screen on radiobutton group r1.
-
 initialization.
   txt_b1   = 'Source program'.          "#EC NOTEXT
 
@@ -518,14 +504,88 @@ initialization.
   txt_file = 'Save to file'.            "#EC NOTEXT
   txt_code = 'Save to target program'.  "#EC NOTEXT
   txt_copy = 'Copy to package'.         "#EC NOTEXT
-  txt_path = 'Target (File/Prog/Pkg)'.  "#EC NOTEXT
 
   txt_b3   = 'Copy options'.
   txt_rena = 'Rename'.                  "#EC NOTEXT'
   txt_rx1  = 'Extra renames'.            "#EC NOTEXT
   txt_rx2  = 'match (case sens.)'.               "#EC NOTEXT
 
-  " TODO normal parameters show/hide and file/prog-search
+at selection-screen output.
+  case 'X'.
+    when p_disp.
+      loop at screen.
+        if screen-group1 = 'PTH'.
+          screen-active = '0'.
+          modify screen.
+        endif.
+      endloop.
+    when p_file.
+      txt_path = 'Target file'.        "#EC NOTEXT
+    when p_code.
+      txt_path = 'Target program'.     "#EC NOTEXT
+    when p_copy.
+      txt_path = 'Target package'.     "#EC NOTEXT
+  endcase.
+
+at selection-screen on value-request for p_path.
+  case 'X'.
+    when p_file.
+      perform choose_file.
+    when p_code.
+      perform choose_object using 'PROG'.
+    when p_copy.
+      perform choose_object using 'DEVC'.
+  endcase.
+
+form choose_file.
+  data lv_filename type string.
+  data lv_directory type string.
+  data lv_fullpath type string.
+  data lv_action type i.
+  data lv_length type i.
+
+  cl_gui_frontend_services=>file_save_dialog(
+    exporting
+      default_extension = 'abap'
+    changing
+      filename          = lv_filename
+      path              = lv_directory
+      fullpath          = lv_fullpath
+      user_action       = lv_action
+    exceptions
+      others            = 1 ).
+
+  if sy-subrc <> 0.
+    message 'Cannot open the file dialog' type 'S' display like 'E'. "#EC NOTEXT
+  elseif lv_action = cl_gui_frontend_services=>action_ok and lv_fullpath is not initial.
+    describe field p_path length lv_length in character mode.
+    if strlen( lv_fullpath ) > lv_length.
+      message 'File path too long' type 'S' display like 'E'. "#EC NOTEXT
+    else.
+      p_path = lv_fullpath.
+    endif.
+  endif.
+endform.
+
+form choose_object using value(iv_type) type euobj-id.
+  data lv_name type trdir-name.
+
+  call function 'REPOSITORY_INFO_SYSTEM_F4'
+    exporting
+      object_type          = iv_type
+      object_name          = lv_name
+      suppress_selection   = space
+    importing
+      object_name_selected = lv_name
+    exceptions
+      cancel               = 1
+      others               = 2.
+  if sy-subrc = 0 and lv_name is not initial.
+    p_path = lv_name.
+  elseif sy-subrc = 2.
+    message 'Cannot open the repository search' type 'S' display like 'E'. "#EC NOTEXT
+  endif.
+endform.
 
 **********************************************************************
 * ENTRY POINT
@@ -540,6 +600,11 @@ form main.
   data lt_extra_renames type zif_iasm_types=>tt_renames.
 
   field-symbols <r> like line of lt_extra_renames.
+
+  " Preserve the case of local file names, but keep repository names uppercase.
+  if p_code = 'X' or p_copy = 'X'.
+    translate p_path to upper case.
+  endif.
 
   case 'X'.
     when p_disp.

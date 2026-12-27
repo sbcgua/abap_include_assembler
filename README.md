@@ -28,6 +28,9 @@ The tool also supports **classes and interfaces** (with local definitions/implem
 
 ![illustration2](img/sel_screen.png)
 
+Choose a save mode to show the target field. Press **F4** there to choose a local
+file, an existing program or a package. Display mode hides the target field.
+
 Examples of assembled code can be seen [here (for includes)](src/examples/zis_example_assembled.prog.abap) and [here (for OO)](src/examples/zis_example_clas_assembled.prog.abap).
 
 ## Installation
